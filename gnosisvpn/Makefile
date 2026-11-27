@@ -11,7 +11,7 @@ include $(TOPDIR)/rules.mk
 
 PKG_NAME:=gnosisvpn
 PKG_VERSION:=1.2.0
-PKG_RELEASE:=3
+PKG_RELEASE:=4
 PKG_LICENSE:=LGPL-3.0-only
 PKG_LICENSE_FILES:=LICENSE
 PKG_MAINTAINER:=LegitClub <hello@legitclub.com>
@@ -34,7 +34,10 @@ define Package/gnosisvpn
   SUBMENU:=VPN
   TITLE:=Gnosis VPN (HOPR mixnet) client
   URL:=https://vpn.gnosis.io
-  DEPENDS:=+kmod-tun +nftables +ip-full +ca-bundle +shadow-su +xz
+  # zram-swap is a hard requirement on 512 MB boards: the worker peaks around
+  # 190 MB anon RSS and is OOM-killed within seconds without swap. The payload
+  # already takes 48 MB of tmpfs, so there is no headroom to borrow.
+  DEPENDS:=+kmod-tun +nftables +ip-full +ca-bundle +shadow-su +xz +zram-swap
 endef
 
 define Package/gnosisvpn/description
@@ -101,6 +104,15 @@ grep -q '^gnosisvpn:' /etc/shadow || echo 'gnosisvpn:!:19000:0:99999:7:::' >> /e
 mkdir -p /var/lib/gnosisvpn /run/gnosisvpn /var/log/gnosisvpn
 chown -R 65533:65533 /var/lib/gnosisvpn /run/gnosisvpn /var/log/gnosisvpn
 /etc/init.d/gnosisvpn enable
+# Without swap the worker does not survive its own start on a 496 MB router
+# (OOM kill at ~190 MB anon RSS). Enable compressed swap when there is none.
+if [ ! -s /proc/swaps ] || [ "$$(wc -l < /proc/swaps)" -le 1 ]; then
+	if [ "$$(awk '/MemTotal/{print int($$2/1024)}' /proc/meminfo)" -lt 640 ]; then
+		/etc/init.d/zram enable >/dev/null 2>&1
+		/etc/init.d/zram start >/dev/null 2>&1
+		logger -t gnosisvpn "enabled zram swap: the worker needs it on a small board"
+	fi
+fi
 exit 0
 endef
 

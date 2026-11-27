@@ -48,8 +48,16 @@ apk add --allow-untrusted /tmp/gnosisvpn.apk
 ```
 
 Either way the package pulls in `kmod-tun`, `nftables`, `ip-full`, `xz`,
-`ca-bundle` and `shadow-su`, creates the unprivileged `gnosisvpn` account
-(uid 65533: the worker refuses to run as root) and enables the service.
+`ca-bundle`, `shadow-su` and `zram-swap`, creates the unprivileged `gnosisvpn`
+account (uid 65533: the worker refuses to run as root) and enables the service.
+
+**On a 512 MB board swap is not optional.** The worker peaks near 190 MB of
+anon RSS while the 48 MB payload is already occupying tmpfs, and without swap
+the kernel OOM-kills it seconds after start (`Out of memory: Killed process …
+(gnosis_vpn-work)`, then a permanent `Worker offline`). The package enables
+zram on boards under 640 MB when no swap exists; on anything larger that is
+unnecessary. With zram in place this box sits at ~54 MB swapped and stays
+`Ready`.
 
 **Upgrading needs the old copy gone first.** The payload is 15 MB compressed, and
 `apk` writes the new one before dropping the old, so a 44 MB overlay fails
