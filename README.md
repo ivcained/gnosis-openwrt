@@ -33,8 +33,8 @@ about 20 MB free.
 
 ```sh
 wget -O /etc/apk/keys/gnosis-openwrt.pem \
-  https://github.com/ivcained/gnosis-openwrt/releases/download/v1.2.0/gnosis-openwrt.pem
-echo "https://github.com/ivcained/gnosis-openwrt/releases/download/v1.2.0/packages.adb" \
+  https://ivcained.github.io/gnosis-openwrt/gnosis-openwrt.pem
+echo "https://ivcained.github.io/gnosis-openwrt/25.12/aarch64_cortex-a53/packages.adb" \
   >> /etc/apk/repositories.d/customfeeds.list
 apk update && apk add gnosisvpn
 ```
@@ -43,7 +43,7 @@ Or install the single file without trusting a feed:
 
 ```sh
 wget -O /tmp/gnosisvpn.apk \
-  https://github.com/ivcained/gnosis-openwrt/releases/download/v1.2.0/gnosisvpn-1.2.0-r2.apk
+  https://ivcained.github.io/gnosis-openwrt/25.12/aarch64_cortex-a53/gnosisvpn-1.2.0-r4.apk
 apk add --allow-untrusted /tmp/gnosisvpn.apk
 ```
 
