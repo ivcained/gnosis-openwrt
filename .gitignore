@@ -1,4 +1,5 @@
-*.apk
 *.ipk
 *.tgz
 build/
+# the published feed is versioned on purpose
+!docs/**/*.apk

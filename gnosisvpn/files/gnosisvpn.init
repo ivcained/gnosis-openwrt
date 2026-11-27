@@ -36,6 +36,13 @@ expand() {
 prepare() {
 	mkdir -p "$RUNDIR/bin" "$RUNDIR/curvy-zk" /run/gnosisvpn /var/lib/gnosisvpn /var/log/gnosisvpn
 	chown 65533:65533 /run/gnosisvpn /var/lib/gnosisvpn /var/log/gnosisvpn 2>/dev/null
+	# Scratch files the client leaves behind when it is killed: each run drops
+	# 1.5-3 MB into TMPDIR, and a full tmpfs makes the client fail with
+	# "I/O error: No space left on device" while it is still warming up.
+	rm -rf "$RUNDIR/tmp"
+	# Only this account's leftovers: /tmp is shared with the rest of the system.
+	find /tmp -maxdepth 1 -name '.tmp*' -user gnosisvpn -exec rm -f {} + 2>/dev/null
+	mkdir -p "$RUNDIR/tmp" && chmod 1777 "$RUNDIR/tmp"
 
 	expand gnosis_vpn-root || return 1
 	expand gnosis_vpn-worker || return 1

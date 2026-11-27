@@ -43,7 +43,7 @@ Or install the single file without trusting a feed:
 
 ```sh
 wget -O /tmp/gnosisvpn.apk \
-  https://ivcained.github.io/gnosis-openwrt/25.12/aarch64_cortex-a53/gnosisvpn-1.2.0-r4.apk
+  https://ivcained.github.io/gnosis-openwrt/25.12/aarch64_cortex-a53/gnosisvpn-1.2.0-r5.apk
 apk add --allow-untrusted /tmp/gnosisvpn.apk
 ```
 
@@ -163,6 +163,11 @@ rm -rf /var/lib/gnosisvpn /usr/share/gnosisvpn
 - The 39 MB `curvy-zk` proving key is not shipped; the v7 validator only needs
   the directory to exist, and the key is fetched on demand at first PIX.
 - `xz -9` runs out of memory on a 496 MB router; the payload is `-6`.
+- The client leaves 1.5-3 MB scratch files in `TMPDIR` when it is killed. They
+  accumulate across restarts (82 files, 130 MB in one day of testing) until
+  tmpfs is full and the client fails its own writes with `I/O error: No space
+  left on device` while warming up. The package pins `TMPDIR` to
+  `/tmp/gnosisvpn/tmp` and wipes it on every service start.
 - Identity is per node. Do not run the desktop client and the router at the same
   time on one identity.
 - `openwrt/packages` builds everything from source, so a repack of an upstream
