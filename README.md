@@ -90,9 +90,16 @@ steering first (the LAN is never left dark behind a kill switch), then recovers
 the tunnel and re-steers, and gives up with the LAN on the direct path if
 recovery fails. `up --no-lan` connects without touching the LAN.
 
-Exit selection lives in `/etc/vpn/gnosis-exit` (destination id, e.g.
-`gvpn-ger-1-j9os`); `uci show gnosisvpn` holds the Blokli URL, log level and the
-worker keepalive.
+Exit selection is a UCI option, written to `/etc/vpn/gnosis-exit` on service
+start, because the scripts read a file so they work without ubus:
+
+```sh
+uci set gnosisvpn.service.exit='gvpn-ger-1-j9os'   # or 'auto' to let the client pick
+uci commit gnosisvpn && /etc/init.d/gnosisvpn restart
+```
+
+`uci show gnosisvpn` also holds the Blokli URL, log level and worker keepalive.
+Client and driver logs go to `/run/gnosis-ns/` (root-only, tmpfs).
 
 ### Funding
 
@@ -137,6 +144,8 @@ complete` plus `worker process exited unexpectedly`.
 | `/usr/bin/gnosis-ctl` | control CLI, runs as the unprivileged account |
 | `/usr/bin/gnosis-ns.sh` | namespace + steering driver |
 | `/usr/bin/gnosis-ns-watch.sh` | watchdog: restore LAN first, then recover |
+| `/usr/share/nftables.d/chain-pre/forward/10-gnosisvpn.nft` | fw4 drop-in: the veth accepts survive a firewall reload |
+| `/run/gnosis-ns/` | root-only state: logs, watchdog pid, cached WAN address |
 
 ## Building
 
@@ -160,6 +169,20 @@ rm -rf /var/lib/gnosisvpn /usr/share/gnosisvpn
 
 ## Notes
 
+- `fw4` rebuilds `inet fw4` from scratch on every reload (WAN reconnect, DHCP
+  renew, `ifup`), so the veth accepts are shipped as an `nftables.d` drop-in.
+  An imperative `nft insert` lasts only until the next reload; without the
+  drop-in the forward policy drops the LAN mid-session.
+- LAN traffic is steered over IPv4 only. On an uplink that hands out a global
+  IPv6 prefix, LAN clients would still reach the internet over IPv6 outside the
+  mixnet; disable IPv6 on the LAN or accept that gap.
+- DNS is not steered: LAN clients resolve through dnsmasq on the router, which
+  forwards over the router's own uplink, so queries are visible to the ISP even
+  while the traffic goes through the mixnet.
+- `/etc/init.d/gnosisvpn stop` tears the steering down and stops the watchdog.
+  An internal bounce (watchdog recovery) skips that teardown.
+- The service is enabled on first install only, so an upgrade will not undo a
+  deliberate disable. After removing and reinstalling, enable it again.
 - The 39 MB `curvy-zk` proving key is not shipped; the v7 validator only needs
   the directory to exist, and the key is fetched on demand at first PIX.
 - `xz -9` runs out of memory on a 496 MB router; the payload is `-6`.
