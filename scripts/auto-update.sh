@@ -7,7 +7,12 @@
 #   auto-update.sh            normal run: no-op when already current
 #   auto-update.sh --dry-run  resolve and download, build and test, publish nothing
 #   auto-update.sh --force    rebuild even when the version matches
+#   auto-update.sh --reuse    keep an existing build of that version, still test it
 set -eu
+
+# cron and systemd units may run without HOME, and gh keeps its token there.
+HOME=${HOME:-/root}
+export HOME
 
 REPO=${REPO:-/root/owrt/feed/repo}
 WORK=${WORK:-/root/owrt/work}
@@ -21,10 +26,12 @@ UPSTREAM=gnosis/gnosis_vpn
 
 DRY=0
 FORCE=0
+REUSE=0
 for a in "$@"; do
 	case "$a" in
 		--dry-run) DRY=1 ;;
 		--force) FORCE=1 ;;
+		--reuse) REUSE=1 ;;
 		*) echo "unknown argument: $a" >&2; exit 2 ;;
 	esac
 done
@@ -39,7 +46,16 @@ APK=$SDK/staging_dir/host/bin/apk
 [ -f "$KEY" ] || die "signing key missing at $KEY"
 
 # ---------------------------------------------------------------- upstream ---
-api() { curl -fsSL -H 'Accept: application/vnd.github+json' "https://api.github.com/repos/$UPSTREAM/$1"; }
+# gh is authenticated on this host; the anonymous API is rate limited to 60/h
+# per IP and a shared VPS IP runs out.
+api() {
+	if command -v gh >/dev/null 2>&1; then
+		gh api "repos/$UPSTREAM/$1" 2>/dev/null && return 0
+	fi
+	curl -fsSL -H 'Accept: application/vnd.github+json' \
+		${GITHUB_TOKEN:+-H "Authorization: Bearer $GITHUB_TOKEN"} \
+		"https://api.github.com/repos/$UPSTREAM/$1"
+}
 
 json=$(api releases/latest) || die "cannot read the latest release"
 tag=$(printf '%s' "$json" | jq -r '.tag_name // empty')
@@ -61,12 +77,20 @@ log "upstream $ver, feed $cur: publishing $ver"
 deb=${PKG}_${ver}_arm64.deb
 base="https://github.com/$UPSTREAM/releases/download/$tag"
 cd "$WORK"
-curl -fsSL -o "$deb" "$base/$deb" || die "download failed: $deb"
-curl -fsSL -o "$deb.sha256" "$base/$deb.sha256" || die "download failed: $deb.sha256"
+curl -fsSL --connect-timeout 15 --max-time 120 -o "$deb.sha256" "$base/$deb.sha256" \
+	|| die "download failed: $deb.sha256"
 
 # Hash first: the .sha256 is fetched over TLS from the same release, and the
-# build below is pointless on a torn download.
+# build below is pointless on a torn download. A cached .deb that matches the
+# published hash is reused, so a retry or a rebuild costs no download.
 want=$(awk 'NR==1 {print $1}' "$deb.sha256")
+[ -n "$want" ] || die "empty .sha256"
+if [ -f "$deb" ] && [ "$(sha256sum "$deb" | awk '{print $1}')" = "$want" ]; then
+	log "using cached $deb"
+else
+	curl -fsSL --connect-timeout 15 --max-time 900 --retry 2 -o "$deb" "$base/$deb" \
+		|| die "download failed: $deb"
+fi
 got=$(sha256sum "$deb" | awk '{print $1}')
 [ -n "$want" ] || die "empty .sha256"
 [ "$want" = "$got" ] || die "hash mismatch: want $want got $got"
@@ -76,7 +100,8 @@ got=$(sha256sum "$deb" | awk '{print $1}')
 GNUPGHOME=${GNUPGHOME:-/root/owrt/gnupg}
 export GNUPGHOME
 if [ -d "$GNUPGHOME" ]; then
-	if curl -fsSL -o "$deb.asc" "$base/$deb.asc"; then
+	# A hanging signature download must not stall the run: fall back to hash only.
+	if curl -fsSL --connect-timeout 10 --max-time 60 -o "$deb.asc" "$base/$deb.asc"; then
 		gpg --quiet --verify "$deb.asc" "$deb" >/dev/null 2>&1 \
 			|| die "release signature does not verify"
 		log "release signature verified"
@@ -114,7 +139,7 @@ EOF
 set_block "$REPO/$PKG/files/LICENSE" '<!-- feed-version:start -->' '<!-- feed-version:end -->' "$WORK/license-block.txt"
 
 cat > "$WORK/readme-block.txt" <<EOF
-\`${PKG} ${ver}-1\` for \`$ARCH\`, OpenWrt 25.12, repacked from
+\`${PKG} ${ver}-r1\` for \`$ARCH\`, OpenWrt 25.12, repacked from
 upstream \`$tag\` (\`$deb\`, sha256
 \`$got\`).
 EOF
@@ -123,14 +148,20 @@ set_block "$REPO/README.md" '<!-- feed-version:start -->' '<!-- feed-version:end
 rm -rf "$SDK/package/$PKG"
 cp -a "$REPO/$PKG" "$SDK/package/$PKG"
 
-buildlog=$WORK/build-$ver.log
-( cd "$SDK" && make "package/$PKG/clean" >/dev/null 2>&1 || true )
-( cd "$SDK" && make "package/$PKG/compile" V=s ) > "$buildlog" 2>&1 \
-	|| { tail -20 "$buildlog" >> "$LOGFILE"; die "build failed, see $buildlog"; }
-
-apkfile=$(ls "$SDK"/bin/packages/"$ARCH"/*/"${PKG}-${ver}-"*.apk 2>/dev/null | head -1)
-[ -n "$apkfile" ] || die "build produced no package"
-log "built $apkfile"
+# No `make clean`: the build dir is versioned, so a new version starts fresh,
+# and cleaning is what drags the whole target package graph (kernel modules
+# included) back through a rebuild.
+apkfile=$(ls "$SDK"/bin/packages/"$ARCH"/*/"${PKG}-${ver}-"*.apk 2>/dev/null | head -1 || true)
+if [ "$REUSE" = 1 ] && [ -n "$apkfile" ]; then
+	log "reusing $apkfile (tests still run)"
+else
+	buildlog=$WORK/build-$ver.log
+	( cd "$SDK" && make "package/$PKG/compile" V=s ) > "$buildlog" 2>&1 \
+		|| { tail -20 "$buildlog" >> "$LOGFILE"; die "build failed, see $buildlog"; }
+	apkfile=$(ls "$SDK"/bin/packages/"$ARCH"/*/"${PKG}-${ver}-"*.apk 2>/dev/null | head -1)
+	[ -n "$apkfile" ] || die "build produced no package"
+	log "built $apkfile"
+fi
 
 # -------------------------------------------------------------------- tests ---
 initf=$(find "$SDK"/build_dir/target-* -path "*${PKG}*/etc/init.d/gnosisvpn" 2>/dev/null | head -1)
@@ -179,19 +210,34 @@ fi
 
 # ------------------------------------------------------------------ publish ---
 feeddir=$REPO/docs/$FEEDREL/$ARCH
+apkname=$(basename "$apkfile")
 mkdir -p "$feeddir"
-rm -f "$feeddir"/${PKG}-*.apk "$feeddir/packages.adb"
-cp "$apkfile" "$feeddir/"
+# Only the current package stays in the feed; older ones remain in git history.
+find "$feeddir" -maxdepth 1 -name "${PKG}-*.apk" ! -name "$apkname" -delete
+cp "$apkfile" "$feeddir/$apkname"
 
-( cd "$feeddir" && "$APK" --allow-untrusted mkndx --arch "$ARCH" \
+ndxout=$( cd "$feeddir" && "$APK" --allow-untrusted mkndx --arch "$ARCH" \
 	--pkgname-spec '${name}-${version}.apk' \
-	--sign-key "$KEY" -o packages.adb "${PKG}-${ver}-1.apk" ) \
-	|| die "index build failed"
+	--sign-key "$KEY" -o packages.adb "$apkname" 2>&1 ) \
+	|| die "index build failed: $ndxout"
+# mkndx reports how many packages it took: a zero means the index does not
+# cover the package that is sitting next to it, which is the failure that
+# leaves a device with "package not found" after an update.
+printf '%s\n' "$ndxout" | grep -q 'Index has [1-9][0-9]* package' \
+	|| die "index did not take the package: $ndxout"
 
-# The published index must be readable and must name this version.
-"$APK" --allow-untrusted --arch "$ARCH" mkndx -o "$WORK/roundtrip.adb" \
-	"$feeddir/${PKG}-${ver}-1.apk" >/dev/null || die "index round-trip failed"
-grep -q "$ver" "$WORK/roundtrip.adb" || die "index does not mention $ver"
+# The index is signed with $KEY, so the public key in the repo must be that
+# key. A mismatch makes every device reject the repository, and that is not
+# visible from the server side.
+openssl pkey -in "$KEY" -pubout 2>/dev/null | openssl pkey -pubin -outform DER 2>/dev/null | sha256sum | cut -d" " -f1 > "$WORK/key-signing"
+openssl pkey -pubin -in "$REPO/docs/gnosis-openwrt.pem" -outform DER 2>/dev/null | sha256sum | cut -d" " -f1 > "$WORK/key-published"
+cmp -s "$WORK/key-signing" "$WORK/key-published" \
+	|| die "signing key does not match docs/gnosis-openwrt.pem"
+
+ndxsize=$(stat -c %s "$feeddir/packages.adb")
+[ "$ndxsize" -gt 200 ] && [ "$ndxsize" -lt 65536 ] \
+	|| die "index size out of range: $ndxsize bytes"
+log "index signed ($ndxsize bytes)"
 
 cd "$REPO"
 git add -A
