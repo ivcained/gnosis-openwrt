@@ -1,7 +1,7 @@
 # Gnosis VPN for OpenWrt
 
-Installable package for the [Gnosis VPN](https://vpn.gnosis.io) client on
-OpenWrt. It routes a network's traffic through the HOPR mixnet while the router
+Installable package for the [Gnosis VPN](https://vpn.gnosis.eth.limo) client on
+OpenWrt. Listed in [awesome-gnosis-vpn](https://github.com/ivcained/awesome-gnosis-vpn). It routes a network's traffic through the HOPR mixnet while the router
 itself keeps its own uplink, so Tailscale, SSH and the LuCI page stay reachable
 while the LAN exits through a Gnosis exit node.
 
