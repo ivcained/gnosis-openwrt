@@ -2,11 +2,17 @@ gnosisvpn for OpenWrt is distributed under the GNU Lesser General Public
 License v3.0 only (LGPL-3.0-only), the same licence as the upstream client:
 https://github.com/gnosis/gnosis_vpn-client/blob/main/LICENSE
 
+<!-- feed-version:start -->
 The packaged binaries are the unmodified release artefacts published by
-gnosis/gnosis_vpn for v1.2.0 (gnosisvpn_1.2.0_arm64.deb, sha256
-b02c24bdcdbaf6e199e5153a8402f0a6a5ee171ec9f0198c372295adb826d9b8), repacked for
+gnosis/gnosis_vpn for v1.3.1 (gnosisvpn_1.3.1_arm64.deb, sha256
+35b943ca389b6cbb4832c6c7e3de8982193e8e5a732d8d2311fa827e5833d92e), repacked for
 apk without recompilation. The matching source tree for LGPL compliance is the
-upstream v1.2.0 tag of https://github.com/gnosis/gnosis_vpn-client.
+upstream v1.3.1 tag of https://github.com/gnosis/gnosis_vpn-client.
+<!-- feed-version:end -->
+
+Only the headless components are shipped: gnosis_vpn-root, gnosis_vpn-worker and
+gnosis_vpn-ctl. The GUI app, the updater and the migrator from the same .deb are
+not installed.
 
 The init scripts, the netns driver and the packaging files in this repository
 are also LGPL-3.0-only.

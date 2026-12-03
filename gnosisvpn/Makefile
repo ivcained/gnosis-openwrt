@@ -10,8 +10,8 @@
 include $(TOPDIR)/rules.mk
 
 PKG_NAME:=gnosisvpn
-PKG_VERSION:=1.2.0
-PKG_RELEASE:=7
+PKG_VERSION:=1.3.1
+PKG_RELEASE:=1
 PKG_LICENSE:=LGPL-3.0-only
 PKG_LICENSE_FILES:=LICENSE
 PKG_MAINTAINER:=LegitClub <hello@legitclub.com>
@@ -22,7 +22,7 @@ PKG_ARCH_DEPENDS:=aarch64
 
 PKG_SOURCE:=$(PKG_NAME)_$(PKG_VERSION)_arm64.deb
 PKG_SOURCE_URL:=https://github.com/gnosis/gnosis_vpn/releases/download/v$(PKG_VERSION)
-PKG_HASH:=b02c24bdcdbaf6e199e5153a8402f0a6a5ee171ec9f0198c372295adb826d9b8
+PKG_HASH:=35b943ca389b6cbb4832c6c7e3de8982193e8e5a732d8d2311fa827e5833d92e
 
 PKG_BUILD_DEPENDS:=xz/host
 

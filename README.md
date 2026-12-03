@@ -11,6 +11,19 @@ exactly those binaries, statically linked. OpenWrt has no glibc and no use for a
 distro package manager, so this package takes the official signed `.deb`,
 verifies it by hash, and repacks the three binaries for `apk`.
 
+## Current package
+
+<!-- feed-version:start -->
+`gnosisvpn 1.3.1-r1` for `aarch64_cortex-a53`, OpenWrt 25.12, repacked from
+upstream `v1.3.1` (`gnosisvpn_1.3.1_arm64.deb`, sha256
+`35b943ca389b6cbb4832c6c7e3de8982193e8e5a732d8d2311fa827e5833d92e`).
+<!-- feed-version:end -->
+
+The table below is the hardware verification for the 1.2.0 payload. 1.3.1 is
+the same three binaries from the same upstream build, repacked by
+`scripts/auto-update.sh`, which rebuilds and re-tests the package when upstream
+publishes; re-running the table on the router after a jump is still worth doing.
+
 ## Status
 
 Verified on a Cudy TR3000 v1 (MediaTek MT7981, OpenWrt 25.12.6, aarch64) with
@@ -26,9 +39,6 @@ client **1.2.0**:
 
 Throughput is mixnet throughput: expect roughly 1-3 Mbit/s, not line rate.
 
-Source is at `1.2.0-r7`; the published feed still serves the `r6` apk until
-the package is rebuilt in the SDK. `r7` moves the node identity to
-`/etc/gnosisvpn/state` and declares `curl`, which the egress probe needs.
 
 ## Install
 
