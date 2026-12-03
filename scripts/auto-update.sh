@@ -66,12 +66,21 @@ case "$tag" in v[0-9]*) ;; *) die "unexpected tag: $tag" ;; esac
 
 ver=${tag#v}
 cur=$(sed -n 's/^PKG_VERSION:=//p' "$REPO/$PKG/Makefile")
+currel=$(sed -n 's/^PKG_RELEASE:=//p' "$REPO/$PKG/Makefile")
 [ -n "$cur" ] || die "cannot read PKG_VERSION from the Makefile"
-if [ "$ver" = "$cur" ] && [ "$FORCE" = 0 ]; then
-	log "up to date: $ver"
-	exit 0
+
+# OpenWrt release numbers the package, not the recipe: a rebuild of the same
+# upstream version has to move the number or no device will take it.
+if [ "$ver" = "$cur" ]; then
+	if [ "$FORCE" = 0 ]; then
+		log "up to date: $ver-r$currel"
+		exit 0
+	fi
+	rel=$((currel + 1))
+else
+	rel=1
 fi
-log "upstream $ver, feed $cur: publishing $ver"
+log "upstream $ver, feed $cur-r$currel: publishing $ver-r$rel"
 
 # ------------------------------------------------------------------ source ---
 deb=${PKG}_${ver}_arm64.deb
@@ -115,7 +124,7 @@ fi
 # -------------------------------------------------------------- build tree ---
 sed -i \
 	-e "s/^PKG_VERSION:=.*/PKG_VERSION:=$ver/" \
-	-e "s/^PKG_RELEASE:=.*/PKG_RELEASE:=1/" \
+	-e "s/^PKG_RELEASE:=.*/PKG_RELEASE:=$rel/" \
 	-e "s/^PKG_HASH:=.*/PKG_HASH:=$got/" \
 	"$REPO/$PKG/Makefile"
 
@@ -139,7 +148,7 @@ EOF
 set_block "$REPO/$PKG/files/LICENSE" '<!-- feed-version:start -->' '<!-- feed-version:end -->' "$WORK/license-block.txt"
 
 cat > "$WORK/readme-block.txt" <<EOF
-\`${PKG} ${ver}-r1\` for \`$ARCH\`, OpenWrt 25.12, repacked from
+\`${PKG} ${ver}-r${rel}\` for \`$ARCH\`, OpenWrt 25.12, repacked from
 upstream \`$tag\` (\`$deb\`, sha256
 \`$got\`).
 EOF
@@ -151,14 +160,14 @@ cp -a "$REPO/$PKG" "$SDK/package/$PKG"
 # No `make clean`: the build dir is versioned, so a new version starts fresh,
 # and cleaning is what drags the whole target package graph (kernel modules
 # included) back through a rebuild.
-apkfile=$(ls "$SDK"/bin/packages/"$ARCH"/*/"${PKG}-${ver}-"*.apk 2>/dev/null | head -1 || true)
+apkfile=$(ls "$SDK"/bin/packages/"$ARCH"/*/"${PKG}-${ver}-r${rel}.apk" 2>/dev/null | head -1 || true)
 if [ "$REUSE" = 1 ] && [ -n "$apkfile" ]; then
 	log "reusing $apkfile (tests still run)"
 else
 	buildlog=$WORK/build-$ver.log
 	( cd "$SDK" && make "package/$PKG/compile" V=s ) > "$buildlog" 2>&1 \
 		|| { tail -20 "$buildlog" >> "$LOGFILE"; die "build failed, see $buildlog"; }
-	apkfile=$(ls "$SDK"/bin/packages/"$ARCH"/*/"${PKG}-${ver}-"*.apk 2>/dev/null | head -1)
+	apkfile=$(ls "$SDK"/bin/packages/"$ARCH"/*/"${PKG}-${ver}-r${rel}.apk" 2>/dev/null | head -1)
 	[ -n "$apkfile" ] || die "build produced no package"
 	log "built $apkfile"
 fi
@@ -245,4 +254,4 @@ git -c user.name="gnosis-feed-bot" -c user.email="feed@ivc.lol" \
 	commit -q -m "$PKG: $ver (repack of upstream $tag)" || die "nothing to commit"
 git push -q origin main || die "push failed"
 
-log "published $PKG $ver"
+log "published $PKG $ver-r$rel"

@@ -72,6 +72,7 @@ ensure_ns() {
 		# NAT the namespace leg on the WAN side. Naming the uplink device here
 	# breaks on any router whose WAN is not called phy1-sta0, so exclude the
 	# two legs we own instead of naming the one we do not.
+	# shellcheck disable=SC1083  # { } is nft set syntax, not shell brace expansion
 	nft add rule inet gvnat post ip saddr 10.200.0.0/24 oifname != { "$VH", "$LANDEV" } masquerade
 	}
 	# fw4 owns inet fw4 and rebuilds it from scratch on every reload, so the
