@@ -1,0 +1,58 @@
+name: checks
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  scripts:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Shell syntax
+        run: |
+          for f in gnosisvpn/files/*.sh gnosisvpn/files/gnosis-ctl gnosisvpn/files/gnosisvpn.init scripts/*.sh; do
+            sh -n "$f"
+          done
+          echo "syntax ok"
+
+      - name: shellcheck
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq shellcheck
+          shellcheck -S warning -e SC1091,SC3043,SC2034 \
+            gnosisvpn/files/gnosis-ns.sh \
+            gnosisvpn/files/gnosis-ns-watch.sh \
+            gnosisvpn/files/gnosis-ns-run.sh \
+            gnosisvpn/files/gnosis-ctl \
+            scripts/auto-update.sh
+
+      - name: Version blocks match the recipe
+        run: |
+          ver=$(sed -n 's/^PKG_VERSION:=//p' gnosisvpn/Makefile)
+          rel=$(sed -n 's/^PKG_RELEASE:=//p' gnosisvpn/Makefile)
+          hash=$(sed -n 's/^PKG_HASH:=//p' gnosisvpn/Makefile)
+          test -n "$ver" && test -n "$rel" && test -n "$hash"
+          grep -q "v$ver" gnosisvpn/files/LICENSE || { echo "LICENSE version mismatch"; exit 1; }
+          grep -q "$hash" gnosisvpn/files/LICENSE || { echo "LICENSE hash mismatch"; exit 1; }
+          grep -q "gnosisvpn $ver-r$rel" README.md || { echo "README version mismatch"; exit 1; }
+          grep -q "$hash" README.md || { echo "README hash mismatch"; exit 1; }
+          echo "version blocks ok: $ver-r$rel"
+
+      - name: fw4 drop-in ends with a newline
+        run: |
+          last=$(tail -c 1 gnosisvpn/files/nftables-forward.nft | od -An -tx1 | tr -d ' \n')
+          test "$last" = "0a" || { echo "10-gnosisvpn.nft has no trailing newline; fw4 will refuse the ruleset"; exit 1; }
+          echo "drop-in ok"
+
+      - name: Feed artefacts match the recipe version
+        run: |
+          ver=$(sed -n 's/^PKG_VERSION:=//p' gnosisvpn/Makefile)
+          rel=$(sed -n 's/^PKG_RELEASE:=//p' gnosisvpn/Makefile)
+          test -f "docs/25.12/aarch64_cortex-a53/gnosisvpn-$ver-r$rel.apk" || {
+            echo "feed does not carry gnosisvpn-$ver-r$rel.apk"; exit 1; }
+          test -f docs/25.12/aarch64_cortex-a53/packages.adb || { echo "no index"; exit 1; }
+          ls docs/25.12/aarch64_cortex-a53/gnosisvpn-*.apk | wc -l | grep -qx 1 || {
+            echo "more than one package in the feed"; exit 1; }
+          echo "feed ok: $ver-r$rel"
