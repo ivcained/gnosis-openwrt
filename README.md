@@ -14,7 +14,7 @@ verifies it by hash, and repacks the three binaries for `apk`.
 ## Current package
 
 <!-- feed-version:start -->
-`gnosisvpn 1.3.1-r1` for `aarch64_cortex-a53`, OpenWrt 25.12, repacked from
+`gnosisvpn 1.3.1-r2` for `aarch64_cortex-a53`, OpenWrt 25.12, repacked from
 upstream `v1.3.1` (`gnosisvpn_1.3.1_arm64.deb`, sha256
 `35b943ca389b6cbb4832c6c7e3de8982193e8e5a732d8d2311fa827e5833d92e`).
 <!-- feed-version:end -->
