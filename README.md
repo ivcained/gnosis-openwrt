@@ -26,6 +26,10 @@ client **1.2.0**:
 
 Throughput is mixnet throughput: expect roughly 1-3 Mbit/s, not line rate.
 
+Source is at `1.2.0-r7`; the published feed still serves the `r6` apk until
+the package is rebuilt in the SDK. `r7` moves the node identity to
+`/etc/gnosisvpn/state` and declares `curl`, which the egress probe needs.
+
 ## Install
 
 aarch64 routers running OpenWrt 25.x or later (apk-based). The overlay needs
@@ -67,12 +71,14 @@ failed on a stock TR3000 at 6.9 MB free). Remove, then add:
 ```sh
 gnosis-ns.sh down
 apk del gnosisvpn
-rm -rf /usr/share/gnosisvpn /tmp/gnosisvpn /var/lib/gnosisvpn/.local/share/gnosisvpn/curvy-zk
+rm -rf /usr/share/gnosisvpn /tmp/gnosisvpn /etc/gnosisvpn/state/curvy-zk
 apk add gnosisvpn
 ```
 
-Keep `/var/lib/gnosisvpn` unless you want a new identity; the identity files
-(`hopr.id`, `hopr.pass`) are what hold your funded node.
+Keep `/etc/gnosisvpn/state` unless you want a new identity; the files there
+(`hopr.id`, `hopr.pass`) are what hold your funded node. Earlier builds kept
+them in `/var/lib/gnosisvpn`, which is RAM on OpenWrt, so the upgrade migrates
+them out of it.
 
 ## Use
 
@@ -94,9 +100,13 @@ Exit selection is a UCI option, written to `/etc/vpn/gnosis-exit` on service
 start, because the scripts read a file so they work without ubus:
 
 ```sh
-uci set gnosisvpn.service.exit='gvpn-ger-1-j9os'   # or 'auto' to let the client pick
+uci set gnosisvpn.service.exit='gvpn-ger-1-j9os'   # or 'auto' (see below)
 uci commit gnosisvpn && /etc/init.d/gnosisvpn restart
 ```
+
+`auto` is resolved at connect time from the ids the client itself reports, with
+`gvpn-ger-1-j9os` as the fallback: the 1.2.0 CLI has no bare `connect` without a
+destination. An explicit id always wins.
 
 `uci show gnosisvpn` also holds the Blokli URL, log level and worker keepalive.
 Client and driver logs go to `/run/gnosis-ns/` (root-only, tmpfs).
@@ -104,7 +114,8 @@ Client and driver logs go to `/run/gnosis-ns/` (root-only, tmpfs).
 ### Funding
 
 The client creates its identity on first run under
-`/var/lib/gnosisvpn/.local/share/gnosisvpn/`. Fund the printed node address with
+`/etc/gnosisvpn/state/.local/share/gnosisvpn/` (the overlay, not `/var`, which
+is a symlink to `/tmp`). Fund the printed node address with
 wxHOPR on Gnosis Chain plus a little xDAI for gas. `gnosis-ctl --output json
 status` prints the exact deficit. To reuse an identity you already funded, copy
 `hopr.id` and `hopr.pass` into that directory, own them by 65533, mode 600, and
@@ -113,9 +124,9 @@ identity is the failure mode.
 
 ## Why a namespace
 
-With `FORCE_STATIC_ROUTING=true` the root daemon installs `0.0.0.0/1` and
-`128.0.0.0/1` on `wg0_gnosisvpn` and a `gnosis_vpn_ks` nft table that drops
-anything not going through its TUN. Left on the router's main table it takes the
+The root daemon installs `0.0.0.0/1` and `128.0.0.0/1` on `wg0_gnosisvpn` and a
+`gnosis_vpn_ks` nft table that drops anything not going through its TUN. There is
+no switch for this in 1.2.0: it runs unconditionally on `SetupTunnel`. Left on the router's main table it takes the
 router down with it: tailscaled's DERP and control-plane sockets are public
 addresses inside the mixnet, so the remote session dies while the LAN looks
 fine.
@@ -140,6 +151,7 @@ complete` plus `worker process exited unexpectedly`.
 | `/tmp/gnosisvpn/bin/` | expanded binaries (tmpfs, wiped on boot) |
 | `/etc/config/gnosisvpn` | UCI: enabled, blokli_url, loglevel, keepalive |
 | `/etc/gnosisvpn/config.toml` | client config (v7) |
+| `/etc/gnosisvpn/state/` | node identity, the funded node (overlay, root + 65533 only) |
 | `/etc/vpn/gnosis-exit` | destination id to connect to (optional) |
 | `/usr/bin/gnosis-ctl` | control CLI, runs as the unprivileged account |
 | `/usr/bin/gnosis-ns.sh` | namespace + steering driver |
@@ -164,7 +176,7 @@ needs binutils; no Rust toolchain and no nix are involved.
 ```sh
 gnosis-ns.sh down
 apk del gnosisvpn
-rm -rf /var/lib/gnosisvpn /usr/share/gnosisvpn
+rm -rf /etc/gnosisvpn/state /usr/share/gnosisvpn
 ```
 
 ## Notes
