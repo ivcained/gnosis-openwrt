@@ -80,7 +80,11 @@ git rev-parse --verify --quiet "origin/$BRANCH" >/dev/null \
 
 git checkout --quiet -B "$BRANCH" "origin/$BRANCH" || die "checkout $BRANCH failed"
 branch_before=$(git rev-parse HEAD)
-base=$(git merge-base HEAD "$target")
+
+# An orphaned branch has no merge base and cannot be rebased; that is a
+# rewrite-by-hand situation, not something a cron job should guess at.
+base=$(git merge-base HEAD "$target" 2>/dev/null) \
+	|| die "$BRANCH shares no history with upstream/$BASE; rebuild it by hand"
 
 if [ "$base" = "$target" ]; then
 	log "$BRANCH already rebased onto $(short "$target")"
