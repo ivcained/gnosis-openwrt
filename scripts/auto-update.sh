@@ -250,8 +250,16 @@ log "index signed ($ndxsize bytes)"
 
 cd "$REPO"
 git add -A
-git -c user.name="gnosis-feed-bot" -c user.email="feed@ivc.lol" \
-	commit -q -m "$PKG: $ver (repack of upstream $tag)" || die "nothing to commit"
+# Attributable to the account that owns the repo, not to a bot: a feed commit
+# that GitHub cannot link to a user is indistinguishable from someone else
+# pushing into the repo.
+GIT_AUTHOR_NAME=${GIT_AUTHOR_NAME:-ivcained}
+GIT_AUTHOR_EMAIL=${GIT_AUTHOR_EMAIL:-86070833+ivcained@users.noreply.github.com}
+GIT_COMMITTER_NAME=$GIT_AUTHOR_NAME
+GIT_COMMITTER_EMAIL=$GIT_AUTHOR_EMAIL
+export GIT_AUTHOR_NAME GIT_AUTHOR_EMAIL GIT_COMMITTER_NAME GIT_COMMITTER_EMAIL
+
+git commit -q -m "$PKG: $ver (repack of upstream $tag)" || die "nothing to commit"
 git push -q origin main || die "push failed"
 
 log "published $PKG $ver-r$rel"
