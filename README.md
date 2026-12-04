@@ -181,6 +181,17 @@ make package/gnosisvpn/compile V=s
 The Makefile unpacks the upstream release `.deb` with `ar`, so the build host
 needs binutils; no Rust toolchain and no nix are involved.
 
+## Automation
+
+Two scheduled jobs on the build host, both under `scripts/`:
+
+| job | when | what it does |
+| --- | --- | --- |
+| `auto-update.sh` | daily | resolves the latest `gnosis/gnosis_vpn` release, verifies its hash and signature, rebuilds, tests, signs the index and pushes |
+| `sync-fork.sh` | daily, after the above | fast-forwards the `ivcained/gnosis_vpn-client` fork to upstream and rebases the packaging branch onto upstream `main` |
+
+Both are no-ops when nothing moved, both log one line per step (`/var/log/gnosis-feed-update.log`, `/var/log/gnosis-fork-sync.log`), and both refuse rather than guess: the feed job publishes nothing if a check fails, and the sync job will not force-push a branch that touches anything outside `packaging/`.
+
 ## Uninstall
 
 ```sh
