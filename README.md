@@ -14,9 +14,9 @@ verifies it by hash, and repacks the three binaries for `apk`.
 ## Current package
 
 <!-- feed-version:start -->
-`gnosisvpn 1.5.0-r1` for `aarch64_cortex-a53`, OpenWrt 25.12, repacked from
-upstream `v1.5.0` (`gnosisvpn_1.5.0_arm64.deb`, sha256
-`899f8bc59476702fbee54164f2bb2d36df64ea318fd81c12ca099b186c84e562`).
+`gnosisvpn 1.5.1-r1` for `aarch64_cortex-a53`, OpenWrt 25.12, repacked from
+upstream `v1.5.1` (`gnosisvpn_1.5.1_arm64.deb`, sha256
+`46621dd3a2cf1be14799feb894de3142402aa65c4a6dee54e80dae7d599b7ecc`).
 <!-- feed-version:end -->
 
 The table below is the hardware verification for the 1.2.0 payload. 1.3.1 is

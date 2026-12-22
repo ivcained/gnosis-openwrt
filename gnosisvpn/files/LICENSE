@@ -4,10 +4,10 @@ https://github.com/gnosis/gnosis_vpn-client/blob/main/LICENSE
 
 <!-- feed-version:start -->
 The packaged binaries are the unmodified release artefacts published by
-gnosis/gnosis_vpn for v1.5.0 (gnosisvpn_1.5.0_arm64.deb, sha256
-899f8bc59476702fbee54164f2bb2d36df64ea318fd81c12ca099b186c84e562), repacked for
+gnosis/gnosis_vpn for v1.5.1 (gnosisvpn_1.5.1_arm64.deb, sha256
+46621dd3a2cf1be14799feb894de3142402aa65c4a6dee54e80dae7d599b7ecc), repacked for
 apk without recompilation. The matching source tree for LGPL compliance is the
-upstream v1.5.0 tag of https://github.com/gnosis/gnosis_vpn-client.
+upstream v1.5.1 tag of https://github.com/gnosis/gnosis_vpn-client.
 <!-- feed-version:end -->
 
 Only the headless components are shipped: gnosis_vpn-root, gnosis_vpn-worker and
